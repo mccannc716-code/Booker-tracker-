@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Booker — Short Date Tracker</title>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getDatabase, ref, onValue, push, remove, set }
+    from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+  const firebaseConfig = {
+    apiKey:            "AIzaSyCFyNLx3PqDo5A9t3T9Ofetuz1TTbWXFoQ",
+    authDomain:        "booker-tracker.firebaseapp.com",
+    databaseURL:       "https://booker-tracker-default-rtdb.europe-west1.firebasedatabase.app",
+    projectId:         "booker-tracker",
+    storageBucket:     "booker-tracker.firebasestorage.app",
+    messagingSenderId: "244162352875",
+    appId:             "1:244162352875:web:419abe293690fe2af850ae"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db  = getDatabase(app);
+
+  let stockData = {};
+  let notesData = [];
+
+  // ── Live listeners ──────────────────────────────
+  onValue(ref(db, 'stock'), snap => {
+    stockData = snap.val() || {};
+    renderStock();
+  });
+
+  onValue(ref(db, 'notes'), snap => {
+    const raw = snap.val() || {};
+    notesData = Object.entries(raw)
+      .map(([id, v]) => ({ id, ...v }))
+      .sort((a, b) => b.ts - a.ts);
+    renderNotes();
+  });
+
+  // ── Stock actions ───────────────────────────────
+  window.addItem = function(catKey) {
+    const ne = document.getElementById(`n-${catKey}`);
+    const qe = document.getElementById(`q-${catKey}`);
+    const de = document.getElementById(`d-${catKey}`);
+    const name = ne.value.trim();
+    if (!name || !de.value) {
+      ne.style.borderColor = '#cc4400'; ne.focus();
+      setTimeout(() => ne.style.borderColor = '', 900); return;
+    }
+    const existing = Array.isArray(stockData[catKey]) ? stockData[catKey] : [];
+    set(ref(db, `stock/${catKey}`), [...existing, { name, qty: qe.value.trim(), date: de.value }]);
+    ne.value = ''; qe.value = ''; de.value = todayStr(); ne.focus();
+  };
+
+  window.delItem = function(catKey, idx) {
+    const updated = [...(stockData[catKey] || [])];
+    updated.splice(idx, 1);
+    set(ref(db, `stock/${catKey}`), updated.length ? updated : null);
+  };
+
+  window.confirmClear = function() {
+    if (!confirm('⚠ Clear ALL stock items from every category?\nThis cannot be undone.')) return;
+    set(ref(db, 'stock'), null);
+  };
+
+  // ── Note actions ────────────────────────────────
+  window.addComment = function() {
+    const ta = document.getElementById('comment-input');
+    const text = ta.value.trim();
+    if (!text) {
+      ta.style.borderColor = '#cc4400'; ta.focus();
+      setTimeout(() => ta.style.borderColor = '', 900); return;
+    }
+    const now = new Date();
+    const M = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    push(ref(db, 'notes'), {
+      text,
+      date: `${now.getDate()} ${M[now.getMonth()]} ${now.getFullYear()}`,
+      time: now.toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' }),
+      ts:   now.getTime()
+    });
+    ta.value = '';
+  };
+
+  window.delNote = function(id) {
+    if (!confirm('Delete this note?')) return;
+    remove(ref(db, `notes/${id}`));
+  };
+</script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600&display=swap');
+
+:root {
+  --orange:      #f47920;
+  --orange-dark: #d4631a;
+  --orange-deep: #b85210;
+  --navy:        #1c2b39;
+  --navy-mid:    #243444;
+  --bg:          #ededed;
+  --card:        #ffffff;
+  --border:      #d8d8d8;
+  --text:        #1a1a1a;
+  --muted:       #777;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: 'Barlow', sans-serif; font-size: 14px; min-height: 100vh; }
+
+/* ── HEADER ── */
+.header { background: var(--navy); position: sticky; top: 0; z-index: 100; box-shadow: 0 3px 14px rgba(0,0,0,0.35); }
+.header-inner { display: flex; align-items: stretch; max-width: 1280px; margin: 0 auto; }
+
+.logo-block {
+  background: var(--orange);
+  padding: 12px 36px 12px 22px;
+  display: flex; flex-direction: column; justify-content: center;
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 100%, 0 100%);
+  min-width: 158px;
+}
+.logo-word { font-family: 'Barlow Condensed', sans-serif; font-size: 2.35rem; font-weight: 900; color: white; letter-spacing: 0.04em; line-height: 1; }
+.logo-tagline { font-family: 'Barlow Condensed', sans-serif; font-size: 0.58rem; color: rgba(255,255,255,0.82); letter-spacing: 0.18em; text-transform: uppercase; margin-top: 2px; }
+
+.header-centre { flex: 1; padding: 13px 16px 13px 28px; display: flex; flex-direction: column; justify-content: center; }
+.header-centre h1 { font-family: 'Barlow Condensed', sans-serif; font-size: 1.48rem; font-weight: 800; color: white; text-transform: uppercase; letter-spacing: 0.05em; line-height: 1; }
+.header-centre p { font-size: 0.68rem; color: rgba(255,255,255,0.45); margin-top: 5px; letter-spacing: 0.08em; text-transform: uppercase; }
+
+.header-right { padding: 13px 18px; display: flex; flex-direction: column; justify-content: center; align-items: flex-end; border-left: 1px solid rgba(255,255,255,0.08); }
+.hdr-date { font-family: 'Barlow Condensed', sans-serif; font-size: 1rem; font-weight: 700; color: var(--orange); letter-spacing: 0.04em; }
+.hdr-time { font-size: 0.7rem; color: rgba(255,255,255,0.42); margin-top: 3px; }
+
+/* live dot */
+.live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #4cdf80; margin-right: 7px; animation: livepulse 2s ease-in-out infinite; vertical-align: middle; }
+@keyframes livepulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.4;transform:scale(0.75)} }
+
+/* ── SUMMARY BAR ── */
+.sum-bar { background: var(--navy-mid); border-bottom: 3px solid var(--orange); }
+.sum-inner { max-width: 1280px; margin: 0 auto; display: flex; align-items: stretch; flex-wrap: wrap; }
+.sum-pill { display: flex; align-items: center; gap: 10px; padding: 8px 18px; border-right: 1px solid rgba(255,255,255,0.06); }
+.sum-pill .num { font-family: 'Barlow Condensed', sans-serif; font-size: 1.6rem; font-weight: 900; line-height: 1; }
+.sum-pill .lbl { font-family: 'Barlow Condensed', sans-serif; font-size: 0.67rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; opacity: 0.75; }
+.sum-pill.s-expired .num, .sum-pill.s-expired .lbl { color: #ff7070; }
+.sum-pill.s-today .num,   .sum-pill.s-today .lbl   { color: #ffaa60; }
+.sum-pill.s-d1 .num,      .sum-pill.s-d1 .lbl      { color: #ffd880; }
+.sum-pill.s-d2 .num,      .sum-pill.s-d2 .lbl      { color: #ffee80; }
+.sum-pill.s-ok .num,      .sum-pill.s-ok .lbl      { color: #70e090; }
+.alert-pill { margin-left: auto; display: flex; align-items: center; padding: 8px 20px; font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: 0.82rem; letter-spacing: 0.07em; text-transform: uppercase; }
+.alert-pill.issues { color: #ffaa60; }
+.alert-pill.allok  { color: #70e090; }
+
+/* ── MAIN ── */
+.main { max-width: 1280px; margin: 0 auto; padding: 16px 14px 50px; }
+
+.controls { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.legend { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.leg { display: flex; align-items: center; gap: 5px; font-size: 0.73rem; color: var(--muted); }
+.ldot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+.ldot.expired { background: #990010; } .ldot.today { background: #cc4400; }
+.ldot.d1 { background: #c07a00; }      .ldot.d2  { background: #9a9000; }
+.ldot.ok  { background: #2e7d4f; }
+
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: 0.82rem; letter-spacing: 0.07em; text-transform: uppercase; border: none; border-radius: 4px; padding: 8px 18px; cursor: pointer; transition: opacity 0.15s, transform 0.1s; }
+.btn:active { transform: scale(0.97); }
+.btn.primary { background: var(--orange); color: white; } .btn.primary:hover { background: var(--orange-dark); }
+.btn.ghost   { background: transparent; border: 1.5px solid #ccc; color: #666; } .btn.ghost:hover { border-color: var(--orange); color: var(--orange); }
+
+/* ── CATEGORY GRID ── */
+.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; margin-bottom: 20px; }
+
+.cat-card { background: var(--card); border: 1.5px solid var(--border); border-radius: 7px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.07); }
+
+.cat-head { background: var(--orange); display: flex; align-items: center; gap: 9px; padding: 9px 13px; }
+.cat-head.urgent { background: var(--orange-deep); }
+.cat-icon  { font-size: 1.2rem; line-height: 1; }
+.cat-title { font-family: 'Barlow Condensed', sans-serif; font-size: 1.06rem; font-weight: 800; color: white; text-transform: uppercase; letter-spacing: 0.06em; flex: 1; }
+.cat-pill  { font-family: 'Barlow Condensed', sans-serif; font-size: 0.67rem; font-weight: 700; padding: 2px 8px; border-radius: 3px; letter-spacing: 0.05em; text-transform: uppercase; background: rgba(255,255,255,0.22); color: white; border: 1px solid rgba(255,255,255,0.3); }
+.cat-pill.warn { background: rgba(0,0,0,0.25); border-color: rgba(255,180,100,0.5); color: #ffd0a0; }
+
+.col-head { display: grid; grid-template-columns: 1fr 55px 115px 88px 22px; gap: 5px; padding: 5px 12px; background: #f3f3f3; border-bottom: 1px solid #e4e4e4; font-size: 0.64rem; font-weight: 600; color: #999; text-transform: uppercase; letter-spacing: 0.07em; }
+
+.items { min-height: 4px; }
+.irow { display: grid; grid-template-columns: 1fr 55px 115px 88px 22px; gap: 5px; align-items: center; padding: 7px 12px; border-bottom: 1px solid #f2f2f2; transition: background 0.1s; }
+.irow:last-child { border-bottom: none; } .irow:hover { background: #fafafa; }
+.irow.st-expired { border-left: 3px solid #aa0010; background: #fff8f8; }
+.irow.st-today   { border-left: 3px solid #dd5500; background: #fff9f5; }
+.irow.st-d1      { border-left: 3px solid #c08000; background: #fffcf0; }
+.irow.st-d2      { border-left: 3px solid #a8a000; background: #ffffe8; }
+.irow.st-ok      { border-left: 3px solid #d8d8d8; }
+
+.iname { font-size: 0.84rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.iqty  { font-size: 0.78rem; color: #888; text-align: center; }
+.idate { font-size: 0.76rem; font-weight: 600; white-space: nowrap; }
+.idate.st-expired { color: #bb000e; } .idate.st-today { color: #cc4400; }
+.idate.st-d1      { color: #b07000; } .idate.st-d2    { color: #8a8000; }
+.idate.st-ok      { color: #2d7040; }
+
+.sbadge { font-family: 'Barlow Condensed', sans-serif; font-size: 0.67rem; font-weight: 800; padding: 2px 6px; border-radius: 3px; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; display: inline-block; }
+.sbadge.st-expired { background: #2a0000; color: #ff6a6a; }
+.sbadge.st-today   { background: #cc4400; color: white; animation: pulse 1.8s ease-in-out infinite; }
+.sbadge.st-d1      { background: #fff0cc; color: #a06000; border: 1px solid #d09000; }
+.sbadge.st-d2      { background: #fffff0; color: #808000; border: 1px solid #c0c000; }
+.sbadge.st-ok      { background: #e8f5ec; color: #276636; border: 1px solid #4a9e5c; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.6} }
+
+.rtag { display: inline-block; background: var(--orange); color: white; font-family: 'Barlow Condensed', sans-serif; font-size: 0.57rem; font-weight: 900; padding: 1px 4px; border-radius: 2px; letter-spacing: 0.04em; vertical-align: middle; margin-left: 4px; }
+.rtag.exp { background: #990010; }
+
+.delbtn { background: none; border: none; color: #ccc; cursor: pointer; font-size: 0.8rem; line-height: 1; border-radius: 3px; padding: 2px 3px; transition: color 0.15s; display: none; text-align: center; }
+.irow:hover .delbtn { display: block; } .delbtn:hover { color: var(--orange-deep); }
+.empty-msg { padding: 14px 12px; color: #bbb; font-size: 0.79rem; font-style: italic; text-align: center; }
+
+.add-area { border-top: 2px solid #efefef; padding: 9px 12px 11px; background: #fafafa; }
+.add-lbl  { font-family: 'Barlow Condensed', sans-serif; font-size: 0.63rem; font-weight: 700; color: #aaa; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 5px; }
+.add-row  { display: grid; grid-template-columns: 1fr 54px 130px auto; gap: 5px; }
+.add-row input { background: white; border: 1.5px solid #ddd; border-radius: 4px; color: var(--text); font-family: 'Barlow', sans-serif; font-size: 0.82rem; padding: 6px 8px; width: 100%; outline: none; transition: border-color 0.15s; }
+.add-row input:focus { border-color: var(--orange); } .add-row input::placeholder { color: #bbb; }
+.add-btn { background: var(--orange); border: none; border-radius: 4px; color: white; font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: 0.82rem; letter-spacing: 0.05em; cursor: pointer; padding: 6px 13px; white-space: nowrap; transition: background 0.15s; }
+.add-btn:hover { background: var(--orange-dark); }
+
+/* ── COMMENTS ── */
+.comments-section { background: var(--card); border: 1.5px solid var(--border); border-radius: 7px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.07); }
+.comments-head { background: var(--navy); display: flex; align-items: center; gap: 10px; padding: 11px 16px; }
+.comments-head-title { font-family: 'Barlow Condensed', sans-serif; font-size: 1.06rem; font-weight: 800; color: white; text-transform: uppercase; letter-spacing: 0.06em; flex: 1; }
+.comments-head-sub { font-size: 0.68rem; color: rgba(255,255,255,0.45); letter-spacing: 0.06em; }
+.comment-list { max-height: 320px; overflow-y: auto; }
+.citem { display: flex; gap: 12px; align-items: flex-start; padding: 10px 14px; border-bottom: 1px solid #f0f0f0; transition: background 0.1s; }
+.citem:last-child { border-bottom: none; } .citem:hover { background: #fafafa; }
+.cmeta { flex-shrink: 0; text-align: right; min-width: 76px; }
+.cts   { font-size: 0.67rem; color: #aaa; font-weight: 600; line-height: 1.4; }
+.cdot  { width: 8px; height: 8px; border-radius: 50%; background: var(--orange); margin: 4px auto 0; }
+.ctext { flex: 1; font-size: 0.84rem; color: var(--text); line-height: 1.5; white-space: pre-wrap; }
+.cdel  { background: none; border: none; color: #ccc; cursor: pointer; font-size: 0.78rem; padding: 2px 4px; border-radius: 3px; flex-shrink: 0; transition: color 0.15s; display: none; }
+.citem:hover .cdel { display: block; } .cdel:hover { color: var(--orange-deep); }
+.no-comments { padding: 18px; text-align: center; color: #bbb; font-style: italic; font-size: 0.8rem; }
+
+.comment-input-area { border-top: 2px solid #efefef; padding: 12px 14px; background: #fafafa; display: flex; gap: 8px; align-items: flex-end; }
+.comment-input-area textarea { flex: 1; border: 1.5px solid #ddd; border-radius: 5px; padding: 9px 11px; font-family: 'Barlow', sans-serif; font-size: 0.84rem; color: var(--text); resize: vertical; min-height: 62px; outline: none; transition: border-color 0.15s; background: white; }
+.comment-input-area textarea:focus { border-color: var(--orange); }
+.comment-input-area textarea::placeholder { color: #bbb; }
+.cpost-btn { background: var(--navy); border: none; border-radius: 5px; color: white; font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-size: 0.82rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 9px 18px; cursor: pointer; white-space: nowrap; transition: background 0.15s; }
+.cpost-btn:hover { background: var(--orange); }
+.chint { font-size: 0.63rem; color: #bbb; margin-top: 4px; }
+
+/* ── SHARE BOX ── */
+.share-box { background: var(--navy); border-radius: 7px; padding: 14px 18px; margin-bottom: 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.share-box p { color: rgba(255,255,255,0.7); font-size: 0.8rem; flex: 1; min-width: 200px; }
+.share-box p strong { color: var(--orange); }
+.share-url { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 5px; padding: 8px 14px; color: white; font-size: 0.82rem; font-family: monospace; flex: 2; min-width: 200px; word-break: break-all; }
+
+@media print {
+  .header { position: relative; }
+  .controls, .add-area, .delbtn, .comment-input-area, .cdel, .share-box { display: none !important; }
+  .cat-grid { grid-template-columns: repeat(2, 1fr); }
+  body { background: white; }
+  .cat-card, .comments-section { break-inside: avoid; box-shadow: none; border: 1px solid #ccc; }
+  .cat-head, .comments-head, .logo-block, .sum-bar { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .sbadge, .irow { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+</style>
+
+</head>
+<body>
+
+<!-- HEADER -->
+
+<header class="header">
+  <div class="header-inner">
+    <div class="logo-block">
+      <div class="logo-word">BOOKER</div>
+      <div class="logo-tagline">Wholesale</div>
+    </div>
+    <div class="header-centre">
+      <h1>🔪 Short Date Tracker — Butchery</h1>
+      <p><span class="live-dot"></span>Live · syncs across all devices in real time</p>
+    </div>
+    <div class="header-right">
+      <div class="hdr-date" id="hdr-date"></div>
+      <div class="hdr-time" id="hdr-time"></div>
+    </div>
+  </div>
+</header>
+
+<!-- SUMMARY BAR -->
+
+<div class="sum-bar">
+  <div class="sum-inner" id="sum-inner"></div>
+</div>
+
+<!-- MAIN -->
+
+<div class="main">
+
+  <!-- Share reminder -->
+
+  <div class="share-box">
+    <p>📲 <strong>Share with colleagues:</strong> Once you've uploaded this to Netlify, paste your Netlify link here so everyone can bookmark it.</p>
+    <div class="share-url">Upload to netlify.com → drag &amp; drop this file → copy your link → bookmark it on every device!</div>
+  </div>
+
+  <div class="controls">
+    <div class="legend">
+      <div class="leg"><div class="ldot expired"></div>Expired</div>
+      <div class="leg"><div class="ldot today"></div>Today — REDUCE NOW</div>
+      <div class="leg"><div class="ldot d1"></div>Tomorrow — REDUCE</div>
+      <div class="leg"><div class="ldot d2"></div>Day 2 — REDUCE</div>
+      <div class="leg"><div class="ldot ok"></div>3–5 days — OK</div>
+    </div>
+    <div class="btn-row">
+      <button class="btn ghost" onclick="confirmClear()">Clear All</button>
+      <button class="btn primary" onclick="window.print()">🖨 Print</button>
+    </div>
+  </div>
+
+  <div class="cat-grid" id="cat-grid"></div>
+
+  <!-- COMMENTS -->
+
+  <div class="comments-section">
+    <div class="comments-head">
+      <span style="font-size:1.2rem">💬</span>
+      <span class="comments-head-title">Notes &amp; Comments</span>
+      <span class="comments-head-sub">Shift notes · Actions · Manager sign-off</span>
+    </div>
+    <div class="comment-list" id="comment-list"></div>
+    <div class="comment-input-area">
+      <div style="flex:1">
+        <textarea id="comment-input" placeholder="Add a note… e.g. 'Rump steaks reduced 25% — J.Smith 14:30'"></textarea>
+        <div class="chint">Ctrl+Enter to post quickly</div>
+      </div>
+      <button class="cpost-btn" onclick="addComment()">Post Note</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const CATS = [
+  { key:'beef',     label:'Beef',      icon:'🥩' },
+  { key:'chicken',  label:'Chicken',   icon:'🍗' },
+  { key:'pork',     label:'Pork',      icon:'🐷' },
+  { key:'lamb',     label:'Lamb',      icon:'🐑' },
+  { key:'gammon',   label:'Gammon',    icon:'🍖' },
+  { key:'bacon',    label:'Bacon',     icon:'🥓' },
+  { key:'sausages', label:'Sausages',  icon:'🌭' },
+  { key:'burgers',  label:'Burgers',   icon:'🍔' },
+  { key:'mince',    label:'Mince',     icon:'🫙' },
+  { key:'other',    label:'Other',     icon:'📦' },
+];
+
+function todayStr() { return new Date().toISOString().slice(0,10); }
+function daysLeft(ds) { const n=new Date();n.setHours(0,0,0,0);return Math.round((new Date(ds+'T00:00:00')-n)/86400000); }
+function sc(ds) { const d=daysLeft(ds);if(d<0)return'st-expired';if(d===0)return'st-today';if(d===1)return'st-d1';if(d===2)return'st-d2';return'st-ok'; }
+function badge(ds) { const d=daysLeft(ds);if(d<0)return`Expired ${Math.abs(d)}d`;if(d===0)return'TODAY ▼';if(d===1)return'Tomorrow ▼';if(d===2)return'Day 2 ▼';return d+' days'; }
+function fmtDate(ds) { const [y,m,day]=ds.split('-');const dn=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(ds+'T00:00:00').getDay()];return`${dn} ${day}/${m}/${y.slice(2)}`; }
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function renderStock() {
+  const data = typeof stockData !== 'undefined' ? stockData : {};
+  const grid = document.getElementById('cat-grid');
+  grid.innerHTML = '';
+  let cnt = { expired:0, today:0, d1:0, d2:0, ok:0 };
+
+  CATS.forEach(cat => {
+    const items = (data[cat.key] || []).slice().sort((a,b) => a.date.localeCompare(b.date));
+    items.forEach(it => {
+      const s = sc(it.date);
+      if(s==='st-expired') cnt.expired++;
+      else if(s==='st-today') cnt.today++;
+      else if(s==='st-d1')    cnt.d1++;
+      else if(s==='st-d2')    cnt.d2++;
+      else                    cnt.ok++;
+    });
+
+    const urg = items.filter(i => ['st-expired','st-today','st-d1'].includes(sc(i.date))).length;
+    const pillTxt = items.length === 0 ? 'Empty' : `${items.length} item${items.length!==1?'s':''}`;
+    const card = document.createElement('div');
+    card.className = 'cat-card';
+    card.innerHTML = `
+      <div class="cat-head${urg>0?' urgent':''}">
+        <span class="cat-icon">${cat.icon}</span>
+        <span class="cat-title">${cat.label}</span>
+        <span class="cat-pill${urg>0?' warn':''}">${pillTxt}</span>
+      </div>
+      <div class="col-head"><span>Product</span><span style="text-align:center">Qty</span><span>Use By</span><span>Status</span><span></span></div>
+      <div class="items">
+        ${items.length===0 ? '<div class="empty-msg">No items — add below</div>' :
+          items.map((it,idx) => {
+            const s=sc(it.date); const red=daysLeft(it.date)<=2;
+            return `<div class="irow ${s}">
+              <span class="iname">${esc(it.name)}${red?`<span class="rtag${s==='st-expired'?' exp':''}">REDUCE</span>`:''}</span>
+              <span class="iqty">${esc(it.qty||'—')}</span>
+              <span class="idate ${s}">${fmtDate(it.date)}</span>
+              <span class="sbadge ${s}">${badge(it.date)}</span>
+              <button class="delbtn" onclick="delItem('${cat.key}',${idx})">✕</button>
+            </div>`;
+          }).join('')}
+      </div>
+      <div class="add-area">
+        <div class="add-lbl">+ Add item</div>
+        <div class="add-row">
+          <input type="text" id="n-${cat.key}" placeholder="Product name…" maxlength="48" onkeydown="if(event.key==='Enter')addItem('${cat.key}')">
+          <input type="text" id="q-${cat.key}" placeholder="Qty" onkeydown="if(event.key==='Enter')addItem('${cat.key}')">
+          <input type="date" id="d-${cat.key}" value="${todayStr()}">
+          <button class="add-btn" onclick="addItem('${cat.key}')">+ Add</button>
+        </div>
+      </div>`;
+    grid.appendChild(card);
+  });
+
+  const rt = cnt.expired + cnt.today + cnt.d1 + cnt.d2;
+  document.getElementById('sum-inner').innerHTML = `
+    ${cnt.expired>0?`<div class="sum-pill s-expired"><span class="num">${cnt.expired}</span><span class="lbl">Expired</span></div>`:''}
+    <div class="sum-pill s-today"><span class="num">${cnt.today}</span><span class="lbl">Due Today</span></div>
+    <div class="sum-pill s-d1"><span class="num">${cnt.d1}</span><span class="lbl">Tomorrow</span></div>
+    <div class="sum-pill s-d2"><span class="num">${cnt.d2}</span><span class="lbl">Day 2</span></div>
+    <div class="sum-pill s-ok"><span class="num">${cnt.ok}</span><span class="lbl">3–5 Days OK</span></div>
+    ${rt>0
+      ? `<div class="alert-pill issues">⚠ ${rt} item${rt!==1?'s':''} to reduce / check</div>`
+      : `<div class="alert-pill allok">✓ All stock within date</div>`}
+  `;
+
+  const now = new Date();
+  const D=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  document.getElementById('hdr-date').textContent = `${D[now.getDay()]} ${now.getDate()} ${M[now.getMonth()]} ${now.getFullYear()}`;
+  document.getElementById('hdr-time').textContent = now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+}
+
+function renderNotes() {
+  const notes = typeof notesData !== 'undefined' ? notesData : [];
+  const list = document.getElementById('comment-list');
+  if (!notes.length) { list.innerHTML = '<div class="no-comments">No notes yet — add one below</div>'; return; }
+  list.innerHTML = notes.map(n => `
+    <div class="citem">
+      <div class="cmeta"><div class="cts">${esc(n.date)}<br>${esc(n.time)}</div><div class="cdot"></div></div>
+      <div class="ctext">${esc(n.text)}</div>
+      <button class="cdel" onclick="delNote('${n.id}')">✕</button>
+    </div>`).join('');
+}
+
+document.addEventListener('keydown', e => {
+  if (e.target.id==='comment-input' && e.key==='Enter' && (e.ctrlKey||e.metaKey)) addComment();
+});
+
+setInterval(() => {
+  const now=new Date();
+  const D=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const hd=document.getElementById('hdr-date');
+  const ht=document.getElementById('hdr-time');
+  if(hd) hd.textContent=`${D[now.getDay()]} ${now.getDate()} ${M[now.getMonth()]} ${now.getFullYear()}`;
+  if(ht) ht.textContent=now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+}, 30000);
+</script>
+
+</body>
+</html>
